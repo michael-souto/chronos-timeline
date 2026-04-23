@@ -952,3 +952,341 @@
 @media (min-width: 769px) {
   .pinch-hint { display: none; }
 }
+
+/* ===== COMPACT / CONDENSED VIEW MODE ===== */
+
+/* Toggle button */
+.view-toggle-btn {
+  position: relative;
+  transition: all var(--transition-base);
+}
+
+.view-toggle-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.view-toggle-btn.active {
+  background: rgba(108, 92, 231, 0.2);
+  color: var(--color-accent-primary);
+  border-color: var(--color-accent-primary);
+}
+
+/* Compact item base */
+.tl-item.tl-item-compact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 4px 2px;
+  overflow: hidden;
+  border-left-width: 3px;
+  border-right-width: 0;
+  cursor: pointer;
+  transition: box-shadow var(--transition-base), opacity var(--transition-fast);
+  will-change: opacity;
+}
+
+/* Desktop: compact events keep right-border */
+@media (min-width: 769px) {
+  .tl-item-event.tl-item-compact {
+    border-left-width: 0;
+    border-right-width: 3px;
+    padding: 4px 2px;
+  }
+  .tl-item-person.tl-item-compact {
+    padding: 4px 2px;
+  }
+}
+
+/* Compact avatar (circular, at the top) */
+.tl-item-compact-avatar {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: var(--radius-full);
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+/* Compact text container: rotated 90deg */
+.tl-item-compact-text {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(180deg);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  padding: 0 1px;
+  width: 100%;
+}
+
+.tl-item-compact-title {
+  font-size: 10px;
+  font-weight: var(--font-weight-bold);
+  color: white;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  max-height: calc(100% - 8px);
+  line-height: 1.2;
+}
+
+.tl-item-compact-period {
+  font-size: 8px;
+  color: rgba(255, 255, 255, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: calc(100% - 8px);
+  line-height: 1.2;
+}
+
+/* Hover effect for compact items */
+.tl-item.tl-item-compact:active {
+  transform: scale(1.05);
+  z-index: 50 !important;
+  box-shadow: 0 0 12px rgba(108, 92, 231, 0.5), var(--shadow-md);
+}
+
+@media (min-width: 769px) {
+  .tl-item.tl-item-compact:hover {
+    z-index: 50 !important;
+    transform: scale(1.08);
+    box-shadow: 0 0 16px rgba(108, 92, 231, 0.5), var(--shadow-lg);
+  }
+}
+
+/* Disable connector line in compact mode */
+.tl-item.tl-item-compact::after {
+  display: none;
+}
+
+/* Disable drag handles in compact mode (too narrow) */
+.tl-item.tl-item-compact .tl-item-handle {
+  display: none;
+}
+
+/* ===== HORIZONTAL MODE ===== */
+
+/* Container: horizontal scroll area */
+.timeline-container.horizontal {
+  overflow: hidden;
+}
+
+/* Canvas: horizontal layout */
+.timeline-canvas.horizontal-mode {
+  min-height: auto;
+  min-width: 100vw;
+  display: block;
+  position: relative;
+}
+
+/* Ruler: horizontal line across center */
+.horizontal-mode .ruler {
+  left: 0;
+  right: 0;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg,
+    var(--color-accent-primary) 0%,
+    var(--color-accent-secondary) 50%,
+    var(--color-success) 100%
+  );
+}
+
+.horizontal-mode .ruler::before,
+.horizontal-mode .ruler::after {
+  top: 50%;
+  transform: translateY(-50%);
+  left: auto;
+}
+
+.horizontal-mode .ruler::before { left: -6px; top: 50%; transform: translateY(-50%); }
+.horizontal-mode .ruler::after { right: -6px; left: auto; top: 50%; transform: translateY(-50%); }
+
+/* ===== HORIZONTAL YEAR MARKS ===== */
+.year-mark.year-mark-h {
+  position: absolute;
+  top: 50%;
+  left: auto;
+  transform: translateY(-50%);
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.year-mark-h .year-mark-line {
+  width: 1px;
+  height: 16px;
+}
+
+.year-mark-h.major .year-mark-line {
+  width: 2px;
+  height: 28px;
+}
+
+.year-mark-h .year-mark-label {
+  white-space: nowrap;
+  font-size: 9px;
+  transform: translateY(18px);
+}
+
+.year-mark-h.major .year-mark-label {
+  font-size: 10px;
+  transform: translateY(22px);
+}
+
+/* ===== HORIZONTAL EVENTS/PERSONS AREAS ===== */
+.horizontal-mode .timeline-events-area {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 50%;
+  width: 100%;
+  height: auto;
+  margin-bottom: 12px;
+}
+
+.horizontal-mode .timeline-persons-area {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  bottom: 0;
+  width: 100%;
+  height: auto;
+  margin-top: 12px;
+}
+
+/* Mobile: everything below ruler */
+@media (max-width: 768px) {
+  .horizontal-mode .timeline-events-area {
+    top: 50%;
+    bottom: 0;
+    margin-top: 12px;
+    margin-bottom: 0;
+  }
+}
+
+/* ===== HORIZONTAL ITEMS ===== */
+.tl-item.tl-item-h {
+  position: absolute;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  overflow: hidden;
+  transition: box-shadow var(--transition-base), transform var(--transition-base);
+}
+
+/* Horizontal items: border on bottom for events, top for persons */
+.tl-item-event.tl-item-h {
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 3px solid;
+  border-top: 0;
+  text-align: left;
+}
+
+.tl-item-person.tl-item-h {
+  border-left: 0;
+  border-right: 0;
+  border-top: 3px solid;
+  border-bottom: 0;
+  text-align: left;
+}
+
+/* Hover/active for horizontal items */
+.tl-item.tl-item-h:active {
+  transform: scale(1.02);
+  z-index: 50 !important;
+  box-shadow: var(--shadow-lg);
+}
+
+@media (min-width: 769px) {
+  .tl-item.tl-item-h:hover {
+    z-index: 50 !important;
+    transform: scale(1.03);
+    box-shadow: var(--shadow-lg);
+  }
+}
+
+/* Disable connector lines in horizontal mode */
+.tl-item.tl-item-h::after {
+  display: none;
+}
+
+/* Disable drag handles in horizontal mode */
+.tl-item.tl-item-h .tl-item-handle {
+  display: none;
+}
+
+/* ===== HORIZONTAL ITEM CONTENT ===== */
+
+/* Avatar in horizontal items */
+.tl-item-avatar-h {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: var(--radius-full);
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+}
+
+/* Text container in horizontal items */
+.tl-item-h-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.tl-item-h .tl-item-title {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tl-item-h .tl-item-period {
+  font-size: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ===== HORIZONTAL COMPACT ITEMS ===== */
+.tl-item.tl-item-compact-h {
+  padding: 2px 4px;
+  gap: 3px;
+}
+
+.tl-item-compact-h .tl-item-avatar-h {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+}
+
+.tl-item-compact-h .tl-item-title {
+  font-size: 9px;
+}

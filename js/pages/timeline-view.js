@@ -13,10 +13,18 @@ const LONG_PRESS_MS = 500;
 const DRAG_DELAY_MS = 150;
 const SAVE_DEBOUNCE_MS = 300;
 const MIN_ITEM_DURATION = 1; // Minimum 1 year span
+const COMPACT_ITEM_WIDTH = 36; // Width in compact mode
+const HORIZONTAL_ITEM_HEIGHT = 36; // Height of items in horizontal mode
+const HORIZONTAL_ITEM_HEIGHT_EXPANDED = 60; // Height of items in horizontal expanded mode
 
-// Responsive item width
-function getItemWidth() {
+// Responsive item width (vertical mode) / item height (horizontal mode)
+function getItemWidth(compact = false) {
+  if (compact) return COMPACT_ITEM_WIDTH;
   return window.innerWidth < 769 ? Math.min(140, window.innerWidth - 80) : 150;
+}
+
+function getItemHeight(compact = false) {
+  return compact ? HORIZONTAL_ITEM_HEIGHT : HORIZONTAL_ITEM_HEIGHT_EXPANDED;
 }
 
 let state = {
@@ -29,6 +37,8 @@ let state = {
   dragStartOffsetX: 0,
   popup: null,
   sidebarOpen: false,
+  compactMode: false,
+  horizontalMode: false,
   // Pinch state
   pinching: false,
   pinchStartDist: 0,
@@ -77,6 +87,12 @@ export function render(timelineId) {
             <button class="zoom-btn" data-action="zoom-in" title="Aumentar zoom" aria-label="Aumentar zoom">+</button>
             <button class="zoom-btn" data-action="zoom-reset" title="Resetar zoom" aria-label="Resetar zoom">⟳</button>
           </div>
+          <button class="btn btn-ghost btn-icon btn-sm view-toggle-btn" data-action="toggle-compact" title="Alternar visualização compacta" aria-label="Alternar visualização compacta" id="toggle-compact-btn">
+            ${Icons.viewCompact}
+          </button>
+          <button class="btn btn-ghost btn-icon btn-sm view-toggle-btn" data-action="toggle-horizontal" title="Visualização horizontal" aria-label="Alternar visualização horizontal" id="toggle-horizontal-btn">
+            ${Icons.viewHorizontal}
+          </button>
           <div class="toolbar-desktop-btns">
             <button class="btn btn-secondary btn-sm" data-action="add-event">
               ${Icons.calendar} Evento
@@ -193,11 +209,13 @@ export function init(timelineId) {
   const timeline = Storage.getTimeline(timelineId);
   if (!timeline) return;
 
-  // Reset state
+  // Reset state (preserve compactMode and horizontalMode across re-inits)
+  const preservedCompact = state.compactMode || false;
+  const preservedHorizontal = state.horizontalMode || false;
   state = {
     zoom: 1, offsetY: 0, offsetX: 0, dragging: false, dragStartY: 0, dragStartOffset: 0,
     dragStartX: 0, dragStartOffsetX: 0,
-    popup: null, sidebarOpen: false,
+    popup: null, sidebarOpen: false, compactMode: preservedCompact, horizontalMode: preservedHorizontal,
     pinching: false, pinchStartDist: 0, pinchStartZoom: 1,
     touchStartTime: 0, touchStartPos: null, touchTarget: null, touchMoved: false,
     // Item drag/resize
@@ -244,6 +262,8 @@ export function init(timelineId) {
       case 'zoom-in': setZoom(state.zoom * 1.4, timelineId); removePinchHint(); break;
       case 'zoom-out': setZoom(state.zoom / 1.4, timelineId); removePinchHint(); break;
       case 'zoom-reset': state.zoom = 1; state.offsetY = 0; renderTimeline(timelineId); break;
+      case 'toggle-compact': toggleCompactMode(timelineId); break;
+      case 'toggle-horizontal': toggleHorizontalMode(timelineId); break;
       case 'add-event': window.location.hash = `#/event/${timelineId}/new`; break;
       case 'add-person': window.location.hash = `#/person/${timelineId}/new`; break;
       case 'edit-event': window.location.hash = `#/event/${timelineId}/${id}`; break;
@@ -416,6 +436,48 @@ function setZoom(newZoom, timelineId) {
   renderTimeline(timelineId);
 }
 
+function toggleCompactMode(timelineId) {
+  state.compactMode = !state.compactMode;
+
+  // Update toggle button icon
+  const btn = document.getElementById('toggle-compact-btn');
+  if (btn) {
+    btn.innerHTML = state.compactMode ? Icons.viewExpanded : Icons.viewCompact;
+    btn.title = state.compactMode ? 'Visualização expandida' : 'Visualização compacta';
+    btn.classList.toggle('active', state.compactMode);
+  }
+
+  // Toggle class on canvas for CSS transitions
+  const canvas = document.getElementById('timeline-canvas');
+  if (canvas) {
+    canvas.classList.toggle('compact-mode', state.compactMode);
+  }
+
+  renderTimeline(timelineId);
+}
+
+function toggleHorizontalMode(timelineId) {
+  state.horizontalMode = !state.horizontalMode;
+  state.offsetX = 0;
+  state.offsetY = 0;
+
+  // Update toggle button icon
+  const btn = document.getElementById('toggle-horizontal-btn');
+  if (btn) {
+    btn.innerHTML = state.horizontalMode ? Icons.viewVertical : Icons.viewHorizontal;
+    btn.title = state.horizontalMode ? 'Visualização vertical' : 'Visualização horizontal';
+    btn.classList.toggle('active', state.horizontalMode);
+  }
+
+  // Toggle class on container and canvas for CSS
+  const container = document.getElementById('timeline-container');
+  const canvas = document.getElementById('timeline-canvas');
+  if (container) container.classList.toggle('horizontal', state.horizontalMode);
+  if (canvas) canvas.classList.toggle('horizontal-mode', state.horizontalMode);
+
+  renderTimeline(timelineId);
+}
+
 function renderTimeline(timelineId) {
   const timeline = Storage.getTimeline(timelineId);
   if (!timeline) return;
@@ -427,11 +489,8 @@ function renderTimeline(timelineId) {
 
   const totalYears = timeline.endYear - timeline.startYear;
   const pxPerYear = PIXELS_PER_YEAR_BASE * state.zoom;
-  const totalHeight = totalYears * pxPerYear;
+  const totalSpan = totalYears * pxPerYear; // totalHeight (vertical) or totalWidth (horizontal)
   const padding = 60;
-
-  canvas.style.height = `${totalHeight + padding * 2}px`;
-  canvas.style.transform = `translate(${state.offsetX}px, ${state.offsetY}px)`;
 
   // Update zoom level display
   const zoomEl = document.getElementById('zoom-level');
@@ -441,20 +500,44 @@ function renderTimeline(timelineId) {
   document.getElementById('events-area').innerHTML = '';
   document.getElementById('persons-area').innerHTML = '';
 
-  // Render year marks
-  renderYearMarks(timeline, totalHeight, padding, pxPerYear, isMobile);
+  if (state.horizontalMode) {
+    // ===== HORIZONTAL MODE =====
+    canvas.style.width = `${totalSpan + padding * 2}px`;
+    canvas.style.height = '100%';
+    canvas.style.transform = `translate(${state.offsetX}px, ${state.offsetY}px)`;
 
-  if (isMobile) {
-    // Mobile: all items in a single column to the right of the ruler
-    const allItems = [
-      ...events.map(e => ({ ...e, _type: 'event', _start: e.startYear, _end: e.endYear, _title: e.title })),
-      ...persons.map(p => ({ ...p, _type: 'person', _start: p.birthYear, _end: p.deathYear, _title: p.name })),
-    ];
-    renderItems(allItems, 'mixed', timeline, totalHeight, padding, pxPerYear, 'events-area');
+    renderYearMarksH(timeline, totalSpan, padding, pxPerYear);
+
+    if (isMobile) {
+      // Mobile horizontal: all items below ruler
+      const allItems = [
+        ...events.map(e => ({ ...e, _type: 'event', _start: e.startYear, _end: e.endYear, _title: e.title })),
+        ...persons.map(p => ({ ...p, _type: 'person', _start: p.birthYear, _end: p.deathYear, _title: p.name })),
+      ];
+      renderItemsH(allItems, 'mixed', timeline, totalSpan, padding, pxPerYear, 'events-area');
+    } else {
+      // Desktop: events above, persons below
+      renderItemsH(events, 'event', timeline, totalSpan, padding, pxPerYear, 'events-area');
+      renderItemsH(persons, 'person', timeline, totalSpan, padding, pxPerYear, 'persons-area');
+    }
   } else {
-    // Desktop: events left, persons right
-    renderItems(events, 'event', timeline, totalHeight, padding, pxPerYear, 'events-area');
-    renderItems(persons, 'person', timeline, totalHeight, padding, pxPerYear, 'persons-area');
+    // ===== VERTICAL MODE (original) =====
+    canvas.style.height = `${totalSpan + padding * 2}px`;
+    canvas.style.width = '';
+    canvas.style.transform = `translate(${state.offsetX}px, ${state.offsetY}px)`;
+
+    renderYearMarks(timeline, totalSpan, padding, pxPerYear, isMobile);
+
+    if (isMobile) {
+      const allItems = [
+        ...events.map(e => ({ ...e, _type: 'event', _start: e.startYear, _end: e.endYear, _title: e.title })),
+        ...persons.map(p => ({ ...p, _type: 'person', _start: p.birthYear, _end: p.deathYear, _title: p.name })),
+      ];
+      renderItems(allItems, 'mixed', timeline, totalSpan, padding, pxPerYear, 'events-area');
+    } else {
+      renderItems(events, 'event', timeline, totalSpan, padding, pxPerYear, 'events-area');
+      renderItems(persons, 'person', timeline, totalSpan, padding, pxPerYear, 'persons-area');
+    }
   }
 }
 
@@ -503,8 +586,10 @@ function renderItems(items, type, timeline, totalHeight, padding, pxPerYear, are
   if (!area) return;
 
   const totalYears = timeline.endYear - timeline.startYear;
-  const ITEM_WIDTH = getItemWidth();
+  const isCompact = state.compactMode;
+  const ITEM_WIDTH = getItemWidth(isCompact);
   const isMixed = type === 'mixed';
+  const itemGap = isCompact ? 2 : ITEM_GAP;
 
   const sorted = [...items].sort((a, b) => {
     const aStart = isMixed ? a._start : (type === 'event' ? a.startYear : a.birthYear);
@@ -514,6 +599,9 @@ function renderItems(items, type, timeline, totalHeight, padding, pxPerYear, are
 
   // Column tracking for stacking
   const columns = [];
+
+  // Use DocumentFragment for performance with 4000+ items
+  const fragment = document.createDocumentFragment();
 
   sorted.forEach(item => {
     const itemType = isMixed ? item._type : type;
@@ -527,7 +615,8 @@ function renderItems(items, type, timeline, totalHeight, padding, pxPerYear, are
     const topPx = ((start - timeline.startYear) / totalYears) * totalHeight + padding;
     const bottomPx = ((end - timeline.startYear) / totalYears) * totalHeight + padding;
     let height = bottomPx - topPx;
-    if (height < 28) height = 28;
+    const minHeight = isCompact ? 50 : 28;
+    if (height < minHeight) height = minHeight;
 
     // Find column without overlap
     let col = 0;
@@ -538,14 +627,14 @@ function renderItems(items, type, timeline, totalHeight, padding, pxPerYear, are
       }
       col = i + 1;
     }
-    columns[col] = topPx + height + ITEM_GAP;
+    columns[col] = topPx + height + itemGap;
 
-    const leftOffset = col * (ITEM_WIDTH + ITEM_GAP);
+    const leftOffset = col * (ITEM_WIDTH + itemGap);
     const bgColor = item.color || '#6c5ce7';
     const periodStr = `${formatYear(start)} — ${formatYear(end)}`;
 
     const el = document.createElement('div');
-    el.className = `tl-item tl-item-${itemType}`;
+    el.className = `tl-item tl-item-${itemType}${isCompact ? ' tl-item-compact' : ''}`;
     el.dataset.type = itemType;
     el.dataset.id = item.id;
     el.dataset.startYear = start;
@@ -567,6 +656,28 @@ function renderItems(items, type, timeline, totalHeight, padding, pxPerYear, are
     } else {
       el.style.left = `${leftOffset}px`;
     }
+
+    // ---- COMPACT MODE RENDERING ----
+    if (isCompact) {
+      // Compact: thin bar with avatar at top + rotated text
+      let compactImageHtml = '';
+      if (itemImage) {
+        compactImageHtml = `<img class="tl-item-compact-avatar" src="${itemImage}" alt="${title}" loading="lazy">`;
+      }
+
+      el.innerHTML = `
+        ${compactImageHtml}
+        <div class="tl-item-compact-text">
+          <span class="tl-item-compact-title" title="${title}">${title}</span>
+          <span class="tl-item-compact-period">${periodStr}</span>
+        </div>
+      `;
+
+      fragment.appendChild(el);
+      return;
+    }
+
+    // ---- NORMAL MODE RENDERING ----
 
     // Type indicator for mixed mode
     const typeBadge = isMixed
@@ -613,8 +724,150 @@ function renderItems(items, type, timeline, totalHeight, padding, pxPerYear, are
       `;
     }
 
-    area.appendChild(el);
+    fragment.appendChild(el);
   });
+
+  area.appendChild(fragment);
+}
+
+// =============================================
+// HORIZONTAL MODE — Rendering Functions
+// =============================================
+
+function renderYearMarksH(timeline, totalWidth, padding, pxPerYear) {
+  document.querySelectorAll('.year-mark').forEach(el => el.remove());
+
+  const canvas = document.getElementById('timeline-canvas');
+  const totalYears = timeline.endYear - timeline.startYear;
+
+  let step;
+  if (pxPerYear > 10) step = 10;
+  else if (pxPerYear > 3) step = 50;
+  else if (pxPerYear > 1) step = 100;
+  else if (pxPerYear > 0.3) step = 500;
+  else step = 1000;
+
+  const startMark = Math.ceil(timeline.startYear / step) * step;
+  const fragment = document.createDocumentFragment();
+
+  for (let year = startMark; year <= timeline.endYear; year += step) {
+    const pos = ((year - timeline.startYear) / totalYears) * totalWidth + padding;
+    const isMajor = year % (step * 5) === 0 || year === startMark;
+
+    const mark = document.createElement('div');
+    mark.className = `year-mark year-mark-h ${isMajor ? 'major' : 'minor'}`;
+    mark.style.left = `${pos}px`;
+
+    mark.innerHTML = `
+      <div class="year-mark-dot"></div>
+      <div class="year-mark-line"></div>
+      <div class="year-mark-label">${formatYear(year)}</div>
+    `;
+
+    fragment.appendChild(mark);
+  }
+
+  canvas.appendChild(fragment);
+}
+
+function renderItemsH(items, type, timeline, totalWidth, padding, pxPerYear, areaId) {
+  const area = document.getElementById(areaId);
+  if (!area) return;
+
+  const totalYears = timeline.endYear - timeline.startYear;
+  const isCompact = state.compactMode;
+  const ITEM_H = getItemHeight(isCompact);
+  const isMixed = type === 'mixed';
+  const itemGap = isCompact ? 2 : ITEM_GAP;
+
+  const sorted = [...items].sort((a, b) => {
+    const aStart = isMixed ? a._start : (type === 'event' ? a.startYear : a.birthYear);
+    const bStart = isMixed ? b._start : (type === 'event' ? b.startYear : b.birthYear);
+    return aStart - bStart;
+  });
+
+  // Row tracking for stacking (each row has the max right-edge so far)
+  const rows = [];
+
+  const fragment = document.createDocumentFragment();
+
+  sorted.forEach(item => {
+    const itemType = isMixed ? item._type : type;
+    const start = isMixed ? item._start : (type === 'event' ? item.startYear : item.birthYear);
+    const end = isMixed ? item._end : (type === 'event' ? item.endYear : item.deathYear);
+    const title = isMixed ? item._title : (type === 'event' ? item.title : item.name);
+    const itemImage = itemType === 'event' ? item.coverImage : item.image;
+
+    const leftPx = ((start - timeline.startYear) / totalYears) * totalWidth + padding;
+    const rightPx = ((end - timeline.startYear) / totalYears) * totalWidth + padding;
+    let width = rightPx - leftPx;
+    const minWidth = isCompact ? 30 : 60;
+    if (width < minWidth) width = minWidth;
+
+    // Find row without overlap
+    let row = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (leftPx >= rows[i]) {
+        row = i;
+        break;
+      }
+      row = i + 1;
+    }
+    rows[row] = leftPx + width + itemGap;
+
+    const topOffset = row * (ITEM_H + itemGap);
+    const bgColor = item.color || '#6c5ce7';
+    const periodStr = `${formatYear(start)} — ${formatYear(end)}`;
+
+    const el = document.createElement('div');
+    el.className = `tl-item tl-item-${itemType} tl-item-h${isCompact ? ' tl-item-compact-h' : ''}`;
+    el.dataset.type = itemType;
+    el.dataset.id = item.id;
+    el.dataset.startYear = start;
+    el.dataset.endYear = end;
+    el.style.left = `${leftPx}px`;
+    el.style.width = `${width}px`;
+    el.style.height = `${ITEM_H}px`;
+    el.style.background = `${bgColor}33`;
+    el.style.borderColor = bgColor;
+    el.style.zIndex = row + 10;
+
+    // Position in the area
+    if (isMixed) {
+      // Mixed: stack from top
+      el.style.top = `${topOffset}px`;
+    } else if (itemType === 'event') {
+      // Events: stack from bottom (above ruler) — use bottom offset
+      el.style.bottom = `${topOffset}px`;
+    } else {
+      // Persons: stack from top (below ruler)
+      el.style.top = `${topOffset}px`;
+    }
+
+    // Image rendering
+    let imageHtml = '';
+    if (itemImage) {
+      imageHtml = `<img class="tl-item-avatar-h" src="${itemImage}" alt="${title}" loading="lazy">`;
+    }
+
+    // Type badge for mixed mode
+    const typeBadge = isMixed
+      ? `<span class="tl-item-type-badge" title="${itemType === 'event' ? 'Evento' : 'Pessoa'}">${itemType === 'event' ? '📅' : '👤'}</span>`
+      : '';
+
+    el.innerHTML = `
+      ${typeBadge}
+      ${imageHtml}
+      <div class="tl-item-h-text">
+        <div class="tl-item-title" title="${title}">${title}</div>
+        ${!isCompact ? `<div class="tl-item-period">${periodStr}</div>` : ''}
+      </div>
+    `;
+
+    fragment.appendChild(el);
+  });
+
+  area.appendChild(fragment);
 }
 
 function showPopup(type, itemId, x, y) {
