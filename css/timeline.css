@@ -109,6 +109,16 @@
   .zoom-level { display: block; }
 }
 
+.desktop-only-btn {
+  display: none !important;
+}
+
+@media (min-width: 769px) {
+  .desktop-only-btn.zoom-btn {
+    display: flex !important;
+  }
+}
+
 /* ===== MOBILE FAB (Floating Action Buttons) ===== */
 .mobile-fab-row {
   position: fixed;

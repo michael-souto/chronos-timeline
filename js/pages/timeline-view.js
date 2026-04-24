@@ -85,6 +85,7 @@ export function render(timelineId) {
             <button class="zoom-btn" data-action="zoom-out" title="Diminuir zoom" aria-label="Diminuir zoom">−</button>
             <span class="zoom-level" id="zoom-level">100%</span>
             <button class="zoom-btn" data-action="zoom-in" title="Aumentar zoom" aria-label="Aumentar zoom">+</button>
+            <button class="zoom-btn desktop-only-btn" data-action="zoom-fit" title="Ajustar à tela" aria-label="Ajustar à tela">${Icons.fitScreen}</button>
             <button class="zoom-btn" data-action="zoom-reset" title="Resetar zoom" aria-label="Resetar zoom">⟳</button>
           </div>
           <button class="btn btn-ghost btn-icon btn-sm view-toggle-btn" data-action="toggle-compact" title="Alternar visualização compacta" aria-label="Alternar visualização compacta" id="toggle-compact-btn">
@@ -261,7 +262,8 @@ export function init(timelineId) {
     switch (action) {
       case 'zoom-in': setZoom(state.zoom * 1.4, timelineId); removePinchHint(); break;
       case 'zoom-out': setZoom(state.zoom / 1.4, timelineId); removePinchHint(); break;
-      case 'zoom-reset': state.zoom = 1; state.offsetY = 0; renderTimeline(timelineId); break;
+      case 'zoom-fit': zoomFit(timelineId); removePinchHint(); break;
+      case 'zoom-reset': state.zoom = 1; state.offsetY = 0; state.offsetX = 0; renderTimeline(timelineId); break;
       case 'toggle-compact': toggleCompactMode(timelineId); break;
       case 'toggle-horizontal': toggleHorizontalMode(timelineId); break;
       case 'add-event': window.location.hash = `#/event/${timelineId}/new`; break;
@@ -432,6 +434,38 @@ function getTouchDist(touches) {
 
 function setZoom(newZoom, timelineId) {
   state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZoom));
+  document.getElementById('zoom-level').textContent = `${Math.round(state.zoom * 100)}%`;
+  renderTimeline(timelineId);
+}
+
+function zoomFit(timelineId) {
+  const timeline = Storage.getTimeline(timelineId);
+  if (!timeline) return;
+
+  const totalYears = timeline.endYear - timeline.startYear;
+  if (totalYears <= 0) return;
+
+  const container = document.getElementById('timeline-container');
+  if (!container) return;
+
+  const padding = 60; // Same padding used in renderTimeline
+
+  let targetZoom;
+  if (state.horizontalMode) {
+    const availableWidth = container.clientWidth;
+    // zoom calculation: (totalYears * PIXELS_PER_YEAR_BASE * zoom) + (padding * 2) = availableWidth
+    targetZoom = (availableWidth - padding * 2) / (totalYears * PIXELS_PER_YEAR_BASE);
+  } else {
+    // Vertical mode
+    const availableHeight = container.clientHeight;
+    targetZoom = (availableHeight - padding * 2) / (totalYears * PIXELS_PER_YEAR_BASE);
+  }
+
+  // Use a smaller MIN_ZOOM limit for fit-to-screen to accommodate huge timelines
+  state.zoom = Math.max(0.001, Math.min(MAX_ZOOM, targetZoom));
+  state.offsetX = 0;
+  state.offsetY = 0;
+
   document.getElementById('zoom-level').textContent = `${Math.round(state.zoom * 100)}%`;
   renderTimeline(timelineId);
 }
